@@ -191,6 +191,44 @@
 - [095-3] Guardar ou não o texto bruto de rede social daqui para frente (análise na seção 5): ganho de reprocessar sem recoletar contra texto de terceiros em disco · degrada · 2026-11-16
 - [100-1] P-030: quando não há molde `usado`, a redação recebe no máximo 1 molde `entregue` (`agente_nw/nucleo/database/queries/consulta_contato.py:124`, `candidatos[:1]`, arranque a frio do brief 065). A aprovação de 2026-11-16 foi de "2 moldes" e não cobre esse 1. Aprovar como exceção ou mandar corrigir? · nice · 2026-11-16
 
+## Respostas a propostas da central
+
+Propostas do Project `central_projetos_ia`. A central lê esta seção no repositório e nunca escreve aqui.
+
+### Resposta à proposta de coordenação (30/11/2026) — 01/12/2026
+
+Aprovada por Sidarta em 01/12/2026. Correção ao quadro da central: no Pro o agente_nw está na **11435** (servidor fixo do `cervello`), não na 11434, com `qwen2.5:14b`, `gemma3:12b` e `bge-m3`; o perfil `air16` roda em outra máquina, fora da disputa de memória.
+
+| Item | Decisão | Fundamento |
+|---|---|---|
+| A1 | Adapta | Já adotado (brief 077): consulta `porteiro cabe <modelo> --porta 11435` antes de carregar cada modelo, de geração ou de embedding. Com resposta 1, a CLI espera até 15 min e roda assim mesmo; o console consulta uma vez e não espera; com 2 ou 3, roda e grava o aviso em `chamadas_llm.jsonl`. O porteiro informa e não bloqueia, porque todo uso é disparado por Sidarta na hora. |
+| A2 | Aceita | Já cumprido: `qwen2.5:14b` e `bge-m3` estão na 11435, junto com `cervello` e `sergio`. |
+| A3 | Adapta | A declaração é `config/llm_routing.yaml` (modelo e contexto por tarefa e perfil), completada pelo bloco "Declaração de uso de LLM" no `ARQUITETURA_agente_nw.md` §8 (porta, keep_alive, simultaneidade, lotes). Será atualizada quando a redação passar ao Claude Haiku (briefs 101 a 107). |
+| A4 | Adapta | Sem lote agendado e sem LaunchAgent: tudo é sob demanda. A declaração diz "sem janela fixa; lotes só manuais". Os lotes possíveis (`reprocessar`, calibração) são raros, disparados por Sidarta, e passam pelo porteiro em modo lote. |
+| A5 | Não se aplica | Não busca por semelhança nos dados de outros projetos. Usa `bge-m3`, com o modelo de cada vetor gravado e conferido na leitura. |
+| B1 | Não se aplica | Fora do Eixo B pelo quadro de aplicação; o estado atual fica no Resumo deste PLAN. |
+| B2 | Não se aplica | Fora do Eixo B pelo quadro de aplicação. |
+| C2 | Não se aplica | Fora do Eixo C pelo quadro de aplicação; adotável depois sem custo. |
+| C3 | Não se aplica | Mesmo motivo. Candidatas, se o projeto entrar no catálogo: a integração com o porteiro (`nucleo/llm.py`) e a divisão do texto em partes com consolidação (brief 088). |
+| C4 | Não se aplica | Mesmo motivo. |
+
+### Resposta à proposta de embeddings (01/12/2026, versão 4) — 01/12/2026
+
+Aprovada por Sidarta em 01/12/2026. O agente_nw é destinatário só para informação. Complemento à referência do E1: o campo `modelo_embedding` grava o modelo **e a versão do método** (`bge-m3#criterio-2026-11-16-1`, `identificador_do_vetor` em `nucleo/llm.py`, brief 089), o que pode servir de referência para a lacuna do `lex_hub` e do `pandora_96`.
+
+| Padrão | Decisão | Fundamento |
+|---|---|---|
+| E1 | Adapta | Grava modelo e versão do método em cada vetor e só compara vetores com a mesma marca (briefs 066 e 089). A unidade fica implícita na tabela (item, contato, tema). Falta a versão fixada do modelo (digest do `bge-m3` no Ollama): hoje vai só o nome. |
+| E2 | Adapta | Texto inteiro coberto: partes sem sobreposição, média ponderada pelo tamanho (`embeddar_em_partes`, brief 089). Lacunas: a parte é conferida pelo estimador de tokens (2,0 por palavra, briefs 082 e 098), não pelo tokenizador real; e o `/api/embed` ainda vai sem `truncate: false` ([094-1], P-046). |
+| E3 | Não se aplica | Acervo de notícias, perfis e conversas, sem transcrição de jurisprudência. |
+| E4 | Não se aplica | Já usa `bge-m3` nos dois perfis. |
+| E5 | Não se aplica | Não busca no acervo de outros projetos nem é buscado por eles. |
+| E6 | Não se aplica | Nenhuma troca de modelo ou de consolidação em avaliação. |
+| E7 | Aceita | Já cumprido: sem modelo de reserva; se o `bge-m3` falha, nada é gravado com outro modelo. |
+| E8 | Não se aplica | O projeto usa embedding. |
+
+- 2026-12-01 — resposta à proposta de embeddings (versão 4), conferida contra código, configuração e banco: `docs/coordenacao/resposta_proposta_embeddings_v4_agente_nw_2026-12-01.md`. Substitui a tabela da resposta à proposta de embeddings acima, que errava em três pontos: as partes têm sobreposição de 500 caracteres; cada parte é conferida pela contagem do servidor; `vetor_item` não tem marca de modelo e método.
+
 ## Dívidas conhecidas
 
 2. **`temas.yaml` ainda tem os dois temas fictícios do exemplo, e eles já foram gravados no banco real** (`agente_nw importar-temas` rodou de verdade no passo 8 do brief 002, para testar o comando). O usuário precisa escrever `temas.yaml` com os próprios temas e rodar `agente_nw importar-temas` de novo — como `tema.nome` é `UNIQUE` e a importação é upsert, os temas fictícios ficam órfãos no banco (sem problema funcional, mas cabe uma limpeza manual se incomodar).

@@ -244,6 +244,21 @@ em `dados/logs/chamadas_llm.jsonl`, com o código, a razão e o aviso — em uso
 nova aparece. Com um provedor de API cadastrado a geração não consulta nada (não toca o Ollama), mas
 os embeddings, que são sempre locais, continuam consultando pela composição do brief 075.
 
+**Declaração de uso de LLM (resposta à proposta de coordenação, 01/12/2026).** Fonte da verdade
+dos modelos e do contexto de cada tarefa: `config/llm_routing.yaml`. O que não está nele:
+
+| Item | Pro (`pro48`) | Air (`air16`) |
+|---|---|---|
+| Porta | 11435, servidor fixo do `cervello` (a `ollama_url` fica em `config/local.yaml`, fora do git) | servidor próprio do Air, outra máquina |
+| Modelos no Ollama | `qwen2.5:14b`, `gemma3:12b`, `bge-m3` | `qwen3:4b`, `gemma3:4b`, `qwen3:8b`, `bge-m3` |
+| keep_alive | nenhum próprio; vale o do servidor do `cervello` | `OLLAMA_KEEP_ALIVE=30m` |
+| Chamadas simultâneas | uma por vez (fila única de pedidos) | uma por vez |
+| Lote pesado | sem janela fixa; nenhum agendado; lotes só manuais (`reprocessar`, calibração), raros, passando pelo porteiro em modo lote | idem |
+| Embedding fora do Ollama | nenhum | nenhum |
+
+Quando a redação das mensagens passar ao Claude Haiku (briefs 101 a 107), a tarefa `redigir_ganchos`
+sai do Ollama e esta declaração muda junto.
+
 ## 9. Verdade e tema (brief 046)
 
 O programa **não descarta conteúdo por tema** (política, saúde, religião…): quem decide que tema cabe numa mensagem é o usuário. O filtro de categorias sensíveis (`nucleo/sensivel.py`, `config/termos_sensiveis.yaml`, `queries/descarte_sensivel.py`) foi removido no brief 046, junto com as proibições de tema dos prompts; a tabela `descarte_sensivel` continua no banco, vazia, sem migração destrutiva. As garantias passam a ser de verdade, e ficam nos prompts (`nucleo/prompts/`):
