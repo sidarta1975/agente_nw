@@ -1017,7 +1017,7 @@ com `wc -l` pelo verificador, arquivo por arquivo. A coluna `Ponto` cita os pont
 | scripts/agente_entregar.sh | 146/146 | NÃO ANALÍTICO | ferramenta de entrega (manifesto, gate, commit, push); os únicos cortes são de log na tela (`tail -n 5`, `tail -n 3`) e o descarte do prefixo de 3 caracteres do `git status --porcelain`. | NA-006 |
 | scripts/agente_lacunas.py | 133/133 | NÃO ANALÍTICO | copia a tabela `## Lacunas` do relatório para o PLAN; corta só coleções de documentação (primeiro relatório do glob, última seção `## Lacunas`), nada vai a LLM, embedding ou filtro do produto. | NA-006 |
 | scripts/commitar.sh | 83/83 | NÃO ANALÍTICO | `git add` arquivo por arquivo e `git commit -F`; o único corte é `git log --oneline -3`, saída de tela. | NA-006 |
-| scripts/executar_serie.sh | 290/290 | CERTIFICADO | não manipula texto de conteúdo: roda `claude -p "/executar NNN"` por brief e confere a entrega; lê só os rótulos `Modelo`, `Esforço` e `Ordem em série` do cabeçalho (regex sobre o brief inteiro, l. 93-95), e os três cortes (`sys.argv[1:]`, l. 107, a lista de números; `.split()[0]`, l. 121 e 123, a primeira palavra do rótulo) não são texto de conteúdo; o brief vai inteiro ao `/executar`, que abre o arquivo. | — |
+| scripts/executar_serie.sh | 331/331 | CERTIFICADO | não manipula texto de conteúdo: roda `claude -p "/executar NNN"` por brief e confere a entrega; lê só os rótulos `Modelo`, `Esforço` e `Ordem em série` do cabeçalho (regex sobre o brief inteiro, l. 98-100), e os três cortes (`sys.argv[1:]`, l. 112, a lista de números; `.split()[0]`, l. 126 e 128, a primeira palavra do rótulo) não são texto de conteúdo; o brief vai inteiro ao `/executar`, que abre o arquivo; o `Modelo` só vale se estiver na lista fechada (`fable`, `opus`, `sonnet`, `haiku`), e o que está fora dela recusa a série em vez de ser aproveitado em parte (brief 102). | — |
 | scripts/instalar_macos.sh | 40/40 | CERTIFICADO | não manipula texto de conteúdo: `brew install`, `ollama pull`, venv, `mkdir`; nenhum texto de conteúdo passa por aqui. | — |
 | scripts/migracoes/001_inicial.sql | 160/160 | CERTIFICADO | todas as colunas de conteúdo são `TEXT` sem limite (`item.texto`, `fato.conteudo`, `fila_extracao.texto`, `assunto.justificativa`, `tema.descricao`); os `CHECK` são enumerações (`tipo`, `status`, `origem`) e faixas numéricas (`peso`, `confiabilidade`), nunca `length(...)`; sem view e sem `LIMIT`. | — |
 | scripts/migracoes/002_coleta_historico.sql | 9/9 | CERTIFICADO | só contagem por fonte e data (`n_itens_novos INTEGER`); nenhuma coluna de texto de conteúdo. | — |
@@ -1117,7 +1117,7 @@ com `wc -l` pelo verificador, arquivo por arquivo. A coluna `Ponto` cita os pont
 | tests/test_divisao.py | 37/37 | CERTIFICADO | Exercita `dividir` de agrupamento com vetores 2D; sem texto. | — |
 | tests/test_evitar_e_fatos_inteiros.py | 200/200 | CERTIFICADO | brief 091, LLM falso: fato de 3.000 caracteres inteiro no prompt; 4 fatos mais recentes e lista dos não incluídos; termo evitado só na manchete do 9º item; fato de 1.000 caracteres inteiro nos termos do contato; entrada curta igual. Textos montados por repetição; nada vai a modelo real. | — |
 | tests/test_evitar_implicito.py | 174/174 | CERTIFICADO | Exercita "não me interessa" virando evitar; casa só pelo TÍTULO do assunto ("Política fiscal..."); assunto sem corpo. | — |
-| tests/test_executar_serie.py | 441/441 | CERTIFICADO | Testa `scripts/executar_serie.sh` com `claude`, `pmset`, `caffeinate` e `osascript` falsos num repositório git temporário; o único texto que passa é cabeçalho fictício de brief e o JSON de teste, nada vai a modelo, embedding ou filtro. | — |
+| tests/test_executar_serie.py | 557/557 | CERTIFICADO | Testa `scripts/executar_serie.sh` com `claude`, `pmset`, `caffeinate` e `osascript` falsos num repositório git temporário; o único texto que passa é cabeçalho fictício de brief e o JSON de teste, nada vai a modelo, embedding ou filtro. | — |
 | tests/test_extensao_backend.py | 207/207 | CERTIFICADO | Exercita `PaginaExtensao`; DOCUMENTA corte do texto da página em `maximo_caracteres_pagina` e `maximo_entradas`/`maximo` de imagens (ver bloco). | — |
 | tests/test_extensao_manifest.py | 79/79 | CERTIFICADO | Confere manifest.json e background.js da extensão; só infraestrutura. | — |
 | tests/test_extrator.py | 91/91 | CERTIFICADO | Teste `llm_real` do extrator com texto de ~230 caracteres (cabe em qualquer corte); não testa texto longo. | — |
@@ -1743,7 +1743,7 @@ descartada: fatia a partir de índice fixo (nome, palavra ou tabela), sem texto 
 ```
 agente_nw/cli.py:209 agente_nw/nucleo/confirmacao.py:101 agente_nw/nucleo/database/queries/perfis.py:463 agente_nw/nucleo/historico.py:72
 agente_nw/nucleo/pedido.py:148 agente_nw/nucleo/redacao.py:114 agente_nw/nucleo/redacao.py:175 agente_nw/nucleo/texto.py:42
-scripts/agente_lacunas.py:66 scripts/executar_serie.sh:107
+scripts/agente_lacunas.py:66 scripts/executar_serie.sh:112
 ```
 
 descartada: fatia de lista ou texto já coberta pelo ponto do arquivo — 9 ocorrência(s):
@@ -1868,7 +1868,7 @@ agente_nw/coleta/capturas/busca.py:104 agente_nw/coleta/capturas/busca.py:108 ag
 agente_nw/coleta/capturas/listas.py:176 agente_nw/coleta/capturas/listas.py:192 agente_nw/coleta/capturas/listas.py:195 agente_nw/coleta/capturas/listas.py:212
 agente_nw/coleta/capturas/listas.py:218 agente_nw/coleta/capturas/listas.py:263 agente_nw/coleta/capturas/navegador.py:58 agente_nw/nucleo/database/queries/perfis.py:36
 agente_nw/nucleo/localizacao.py:63 agente_nw/nucleo/relevancia/cartoes.py:81 extensao/conteudo.js:187 scripts/agente_lacunas.py:118
-scripts/executar_serie.sh:121 scripts/executar_serie.sh:123
+scripts/executar_serie.sh:126 scripts/executar_serie.sh:128
 ```
 
 descartada: é a própria lista de padrões da varredura (este verificador) — 14 ocorrência(s) em 13 linhas:
