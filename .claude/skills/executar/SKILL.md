@@ -9,7 +9,7 @@ argument-hint: "<NNN>"
 
 Execute o brief `$ARGUMENTS` sozinho, nesta ordem. Não peça ao usuário para rodar comando nenhum.
 
-1. Abra `docs/briefs/brief_$ARGUMENTS_*.md`. Se não existir no disco, pare e diga isso.
+1. Abra `docs/briefs/brief_$ARGUMENTS_*.md`. Se não existir no disco, pare e diga isso. Confira o campo `Modelo` do cabeçalho: só valem `fable`, `opus`, `sonnet` ou `haiku`, sem diferença entre maiúscula e minúscula (AGENTS §13). Ausente ou fora da lista (`terminal`, `local:<modelo>`), pare: a primeira linha da resposta é `PAROU:` com o motivo. Não troque de modelo nem confira qual modelo está rodando.
 2. Leia `AGENTS_agente_nw.md` (é o AGENTS deste projeto; o Claude Code não o carrega sozinho, por causa do nome) — §1 inteiro — e as seções citadas em "Seções a ler" do brief. Confira a linha "Depende de"; se não estiver satisfeita, pare.
 3. Escreva o teste de aceite e os testes do brief **antes** do código.
 4. Implemente só nos arquivos-alvo do brief.

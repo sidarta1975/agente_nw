@@ -17,7 +17,11 @@ GIT_REAL = shutil.which("git") or "git"
 # commit citando o brief e push. Nenhum teste chama o Claude Code de verdade.
 CLAUDE_FALSO = f"""#!/usr/bin/env bash
 NUMERO=""
+MODELO=""
+ANTERIOR=""
 for argumento in "$@"; do
+  [ "$ANTERIOR" = "--model" ] && MODELO="$argumento"
+  ANTERIOR="$argumento"
   case "$argumento" in
     "/executar "*) NUMERO="${{argumento#/executar }}" ;;
   esac
@@ -32,6 +36,14 @@ MODO="$(eval echo "\\$MODO_$NUMERO")"
 RESULTADO="relatório em docs/docs/doc_$NUMERO.md"
 ERRO=false
 ASSUNTO=success
+
+# A forma do erro é a do Claude Code 2.1.335 para modelo sem acesso: `is_error` com `subtype` success.
+if [ "$MODO" = fable_indisponivel ]; then
+  if [ "$MODELO" = fable ]; then MODO=sem_modelo; else MODO=entrega; fi
+fi
+
+SEM_ACESSO="There's an issue with the selected model ($MODELO). It may not exist"
+SEM_ACESSO="$SEM_ACESSO or you may not have access to it."
 
 entregar() {{
   echo "trabalho do $NUMERO" > "trabalho_$NUMERO.txt"
@@ -48,6 +60,10 @@ case "$MODO" in
   parou)         RESULTADO="PAROU: o brief $NUMERO parou de propósito neste teste" ;;
   parou_com_pipe) RESULTADO="PAROU: motivo com barra vertical: veio \\`$NUMERO|sonnet|medium\\` no pedido" ;;
   erro)          ERRO=true; ASSUNTO=error_max_turns ;;
+  sem_modelo)    ERRO=true
+                 RESULTADO="$SEM_ACESSO" ;;
+  sem_modelo_com_commit) entregar; ERRO=true
+                 RESULTADO="$SEM_ACESSO" ;;
   para_voce)     entregar; {GIT_REAL} push -q origin main
                  RESULTADO="docs/docs/doc_$NUMERO.md
 feito, commit abc1234
@@ -439,3 +455,103 @@ def test_o_script_nao_tem_git_de_escrita_nem_simulacao() -> None:
         check=False,
     )
     assert achado.returncode == 1, achado.stdout
+
+
+# --- brief 102: lista fechada no campo Modelo e Opus de reserva do Fable ---
+
+
+def _com_modelo(repo: Path, modelo: str) -> None:
+    _brief(repo, "080", modelo=modelo)
+    _git(repo, "add", "--", "docs")
+    _git(repo, "commit", "--allow-empty", "-m", "modelo")
+    _git(repo, "push", "-q", "origin", "main")
+
+
+def _chamadas_do_080(ambiente: dict[str, str]) -> list[str]:
+    return [linha for linha in _chamadas(ambiente).splitlines() if "/executar 080" in linha]
+
+
+def test_modelo_fora_da_lista_e_recusado(repo: Path, ambiente: dict[str, str]) -> None:
+    _com_modelo(repo, "terminal")
+
+    resultado = _rodar(repo, ambiente, "080", "081")
+
+    assert resultado.returncode != 0
+    assert "terminal" in resultado.stdout + resultado.stderr
+    assert _chamadas(ambiente) == ""
+
+
+def test_modelo_local_e_recusado_com_motivo_proprio(repo: Path, ambiente: dict[str, str]) -> None:
+    _com_modelo(repo, "local:qwen3-coder:30b")
+
+    resultado = _rodar(repo, ambiente, "080")
+
+    assert resultado.returncode != 0
+    motivo = "modelo local ainda não liberado neste projeto (AGENTS §13, linha L2)"
+    assert motivo in resultado.stdout + resultado.stderr
+    assert _chamadas(ambiente) == ""
+
+
+def test_modelo_com_maiuscula_e_aceito(repo: Path, ambiente: dict[str, str]) -> None:
+    _com_modelo(repo, "Opus")
+
+    resultado = _rodar(repo, ambiente, "080")
+
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert "--model opus" in _chamadas_do_080(ambiente)[0]
+
+
+def test_fable_indisponivel_roda_o_opus_de_reserva(repo: Path, ambiente: dict[str, str]) -> None:
+    _com_modelo(repo, "fable")
+
+    resultado = _rodar(repo, ambiente, "080", extra={"MODO_080": "fable_indisponivel"})
+
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    chamadas = _chamadas_do_080(ambiente)
+    assert len(chamadas) == 2
+    assert "--model fable" in chamadas[0]
+    assert "--model opus" in chamadas[1]
+    status = _status(repo)
+    assert re.search(r"080 entregue \w+ \(modelo: opus, reserva do fable\)", status), status
+    # as duas sessões entram no custo
+    assert re.search(r"custo somado: US\$ 1[.,]0000", status), status
+
+
+def test_fable_que_para_por_outro_motivo_nao_tenta_o_opus(repo: Path, ambiente: dict[str, str]) -> None:
+    _com_modelo(repo, "fable")
+
+    resultado = _rodar(repo, ambiente, "080", "081", extra={"MODO_080": "parou"})
+
+    assert resultado.returncode == 1
+    assert len(_chamadas_do_080(ambiente)) == 1
+    assert "/executar 081" not in _chamadas(ambiente)
+    status = _status(repo)
+    assert "neste teste (modelo: fable)" in status, status
+
+
+def test_fable_indisponivel_depois_de_commitar_nao_repete(repo: Path, ambiente: dict[str, str]) -> None:
+    _com_modelo(repo, "fable")
+
+    resultado = _rodar(repo, ambiente, "080", extra={"MODO_080": "sem_modelo_com_commit"})
+
+    assert resultado.returncode == 1
+    assert len(_chamadas_do_080(ambiente)) == 1
+
+
+def test_fable_entregue_faz_uma_chamada_so(repo: Path, ambiente: dict[str, str]) -> None:
+    _com_modelo(repo, "fable")
+
+    resultado = _rodar(repo, ambiente, "080")
+
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    chamadas = _chamadas_do_080(ambiente)
+    assert len(chamadas) == 1
+    assert "--model fable" in chamadas[0]
+    assert "(modelo: fable)" in _status(repo)
+
+
+def test_status_traz_o_modelo_do_brief_sonnet(repo: Path, ambiente: dict[str, str]) -> None:
+    resultado = _rodar(repo, ambiente, "080")
+
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert re.search(r"080 entregue \w+ \(modelo: sonnet\)", _status(repo))

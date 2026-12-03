@@ -5,9 +5,10 @@
 #   Exemplo:  scripts/executar_serie.sh 080 081 087 082
 #
 # Cada brief roda numa sessão nova do Claude Code (`claude -p "/executar NNN"`), com o modelo e o
-# esforço do próprio cabeçalho. O sucesso **não** é o código de saída do Claude Code: uma parada
-# correta do `/executar` também sai com 0 (relatório 085, item 2.2). O que vale é a prova da
-# entrega, conferida aqui em seis itens. Na primeira falha a série para e não tenta o brief
+# esforço do próprio cabeçalho. O campo Modelo tem lista fechada, e o modelo que tem reserva a usa
+# uma vez quando está indisponível (brief 102; o mapa mora no pré-voo). O sucesso **não** é o código
+# de saída do Claude Code: uma parada correta do `/executar` também sai com 0 (relatório 085, item
+# 2.2). O que vale é a prova da entrega, conferida aqui em seis itens. Na primeira falha a série para e não tenta o brief
 # seguinte (AGENTS §10).
 #
 # Este script nunca grava no git: o único caminho para commitar continua sendo o
@@ -88,6 +89,10 @@ import re
 import sys
 
 ESFORCOS = {"baixo": "low", "médio": "medium", "medio": "medium", "alto": "high"}
+# Único lugar com os nomes de modelo (brief 102, AGENTS §13): valor do cabeçalho → `claude --model`,
+# e quem substitui quem quando o modelo pedido está indisponível.
+MODELOS = {"fable": "fable", "opus": "opus", "sonnet": "sonnet", "haiku": "haiku"}
+RESERVAS = {"fable": "opus"}
 
 
 def campo(texto: str, rotulo: str) -> str:
@@ -124,6 +129,13 @@ for numero in numeros:
     ordem = campo(texto, "Ordem em série")
     if not modelo:
         problemas.append(f"brief {numero}: falta o campo Modelo no cabeçalho")
+    elif modelo.startswith("local:"):
+        problemas.append(
+            f"brief {numero}: Modelo {modelo!r}: modelo local ainda não liberado neste projeto "
+            "(AGENTS §13, linha L2)"
+        )
+    elif modelo not in MODELOS:
+        problemas.append(f"brief {numero}: Modelo {modelo!r} fora da lista ({', '.join(MODELOS)})")
     if not esforco:
         problemas.append(f"brief {numero}: falta o campo Esforço (baixo, médio ou alto) no cabeçalho")
     if not ordem:
@@ -157,7 +169,8 @@ if problemas:
     raise SystemExit(2)
 for numero in numeros:
     modelo, esforco, _ordem = briefs[numero]
-    print(f"{numero}|{modelo}|{esforco}")
+    reserva = RESERVAS.get(modelo, "")
+    print(f"{numero}|{modelo}|{MODELOS[modelo]}|{esforco}|{reserva}|{MODELOS.get(reserva, '')}")
 FIM
 )" || recusar "pré-voo recusou a lista (acima o motivo); nenhum brief foi executado"
 
@@ -176,7 +189,7 @@ ENTREGUES=0
 
 parar_no_brief() {  # parar_no_brief <NNN> <motivo>
   {
-    echo "$1 PAROU: $2"
+    echo "$1 PAROU: $2 (modelo: $USADO)"
     echo ""
     echo "custo somado até aqui: US\$ $CUSTO_TOTAL (preço de tabela)"
     echo "retomar com: scripts/executar_serie.sh $TODOS"
@@ -188,31 +201,22 @@ parar_no_brief() {  # parar_no_brief <NNN> <motivo>
   exit 1
 }
 
-# A lista entra pelo descritor 3, e não pela entrada padrão: o `claude -p` lê a entrada padrão e
-# juntaria o resto da lista ao pedido, além de consumi-la — a série rodaria um brief só.
-while IFS='|' read -r NUMERO MODELO ESFORCO <&3; do
-  [[ -n "$NUMERO" ]] || continue
-
-  if [[ -f "logs/entregue_${NUMERO}_commit.txt" && -f "logs/entregue_${NUMERO}_arquivos.txt" ]]; then
-    echo "$NUMERO pulado: já entregue (manifesto logs/entregue_${NUMERO}_*)" | tee -a "$STATUS"
-    continue
-  fi
-
-  echo "→ brief $NUMERO ($MODELO, esforço $ESFORCO)"
-  SAIDA="$PASTA/$NUMERO.json"
+rodar_sessao() {  # rodar_sessao <nome para --model> <caminho sem extensão>; define ESTADO, PENDENCIA, MOTIVO
+  local SAIDA="$2.json" LEITURA CUSTO
   claude -p "/executar $NUMERO" \
-    --model "$MODELO" \
+    --model "$1" \
     --effort "$ESFORCO" \
     --permission-prompts none \
     --max-turns "$MAX_TURNS" \
     --max-budget-usd "$MAX_ORCAMENTO" \
     --output-format json \
     ${AJUSTES[@]+"${AJUSTES[@]}"} \
-    < /dev/null > "$SAIDA" 2> "$PASTA/$NUMERO.erro.txt" || true
+    < /dev/null > "$SAIDA" 2> "$2.erro.txt" || true
 
   # Conferência 1: o que o próprio Claude Code devolveu (is_error, subtype, linha PAROU, pendência).
   LEITURA="$(python3 - "$SAIDA" <<'FIM'
 import json
+import re
 import sys
 
 # O motivo e a pendência são texto livre e podem trazer "|" (um brief parou em 2026-11-16 citando
@@ -237,7 +241,18 @@ linhas = [linha.strip() for linha in str(dados.get("result") or "").splitlines()
 parou = next((linha for linha in linhas if linha.startswith("PAROU:")), "")
 pendencia = next((linha for linha in linhas if linha.startswith("Para você")), "")
 
-if dados.get("is_error") or dados.get("subtype") != "success":
+# Sem acesso, modelo não encontrado ou suspenso. Só vale com `is_error`: um relatório que cite a frase
+# não é erro. A primeira forma é a do Claude Code 2.1.335.
+SEM_MODELO = re.compile(
+    r"issue with the selected model"
+    r"|model\b.{0,80}\b(not found|not available|unavailable|suspended|do(es)? not have access)",
+    re.IGNORECASE,
+)
+resultado = " ".join(linhas)
+
+if dados.get("is_error") and SEM_MODELO.search(resultado):
+    print(campos("sem_modelo", custo, pendencia, f"modelo indisponível: {resultado}"))
+elif dados.get("is_error") or dados.get("subtype") != "success":
     print(campos("falha", custo, pendencia, f"is_error={dados.get('is_error')}, subtype={dados.get('subtype')}"))
 elif parou:
     print(campos("falha", custo, pendencia, parou))
@@ -246,7 +261,33 @@ else:
 FIM
 )"
   IFS=$'\x1f' read -r ESTADO CUSTO PENDENCIA MOTIVO <<< "$LEITURA"
-  CUSTO_TOTAL="$(awk "BEGIN{printf \"%.4f\", $CUSTO_TOTAL + ${CUSTO:-0}}")"
+  # `LC_ALL=C`: com vírgula decimal, a soma seguinte lia "0,5000" como dois argumentos e zerava.
+  CUSTO_TOTAL="$(LC_ALL=C awk "BEGIN{printf \"%.4f\", $CUSTO_TOTAL + ${CUSTO:-0}}")"
+}
+
+# A lista entra pelo descritor 3, e não pela entrada padrão: o `claude -p` lê a entrada padrão e
+# juntaria o resto da lista ao pedido, além de consumi-la — a série rodaria um brief só.
+while IFS='|' read -r NUMERO MODELO NOME ESFORCO RESERVA NOME_RESERVA <&3; do
+  [[ -n "$NUMERO" ]] || continue
+
+  if [[ -f "logs/entregue_${NUMERO}_commit.txt" && -f "logs/entregue_${NUMERO}_arquivos.txt" ]]; then
+    echo "$NUMERO pulado: já entregue (manifesto logs/entregue_${NUMERO}_*)" | tee -a "$STATUS"
+    continue
+  fi
+
+  USADO="$MODELO"
+  HEAD_ANTES="$(git rev-parse HEAD)"
+  echo "→ brief $NUMERO ($MODELO, esforço $ESFORCO)"
+  rodar_sessao "$NOME" "$PASTA/$NUMERO"
+
+  # Reserva: só quando o modelo pedido está indisponível e a sessão não deixou prova de entrega.
+  if [[ "$ESTADO" == "sem_modelo" && -n "$RESERVA" && "$(git rev-parse HEAD)" == "$HEAD_ANTES" ]] &&
+    ! compgen -G "logs/entregue_${NUMERO}_*" > /dev/null; then
+    USADO="$RESERVA, reserva do $MODELO"
+    echo "  $MODELO indisponível; rodando o brief $NUMERO com a reserva ($RESERVA)"
+    rodar_sessao "$NOME_RESERVA" "$PASTA/$NUMERO.reserva"
+  fi
+
   [[ "$ESTADO" == "ok" ]] || parar_no_brief "$NUMERO" "$MOTIVO"
 
   # Conferência 2: a prova da entrega, no disco e no git (relatório 085, item 4.2).
@@ -267,7 +308,7 @@ FIM
   fi
 
   HASH="$(git rev-parse --short HEAD)"
-  echo "$NUMERO entregue $HASH" | tee -a "$STATUS"
+  echo "$NUMERO entregue $HASH (modelo: $USADO)" | tee -a "$STATUS"
   ENTREGUES=$((ENTREGUES + 1))
   if [[ -n "$PENDENCIA" ]]; then
     PENDENCIAS="$PENDENCIAS$NUMERO: $PENDENCIA"$'\n'

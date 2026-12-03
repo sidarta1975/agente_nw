@@ -92,6 +92,7 @@ O executor roda o gate dentro do `scripts/agente_entregar.sh`, que só commita c
 - Comandos executados:
 - Manifesto do commit (`logs/arquivos_<NNN>.txt` e `logs/commit_<NNN>.txt`, conteúdo colado):
 - Pendências e decisões que ficaram abertas:
+- Modelo que executou, gate e tentativas (§13): `<modelo>` · verde/vermelho · N entrega(s) pelo `scripts/agente_entregar.sh`
 - Resumo, Doing, Backlog e Done do `docs/PLAN_agente_nw.md` atualizados: sim/não
 ```
 
@@ -103,7 +104,7 @@ Uma tarefa só está certificada quando: o gate fica verde dentro do `scripts/ag
 
 - Briefs e DOCs seguem uma única sequência numérica. O próximo número é o maior encontrado em `docs/briefs/` e `docs/docs/`, mais um.
 - Todo brief escrito no Projeto é gravado em `docs/briefs/` antes de ser executado. O executor não executa brief que não esteja no disco.
-- O cabeçalho do brief segue `docs/briefs/_modelo_agente_nw.md`: Conjunto, Arquivos-alvo, Seções a ler, Modelo, Teste de aceite, Depende de, Ordem em série.
+- O cabeçalho do brief segue `docs/briefs/_modelo_agente_nw.md`: Conjunto, Arquivos-alvo, Seções a ler, Modelo, Teste de aceite, Depende de, Ordem em série. O campo `Modelo` diz quem executa o brief e segue o §13.
 - Havendo teste de aceite, o executor cria o teste antes do código.
 - Não editar este arquivo, regra ou skill numa sessão de execução, salvo quando o brief tiver esse arquivo como alvo.
 - Todo brief é executado com `/executar <NNN>`.
@@ -129,3 +130,36 @@ Isso só se comporta como "o projeto" dentro de uma única árvore de trabalho. 
 As quatro superfícies do Claude Code (terminal, aplicativo Desktop, Remote Control, Dispatch) rodam a mesma engine e leem a mesma configuração do projeto, mas **não compartilham histórico de conversa**, e só compartilham disco dentro da mesma árvore de trabalho.
 
 **Regra prática:** todo trabalho deste projeto — terminal, aplicativo Desktop ou Dispatch — roda na árvore de trabalho principal, nunca numa worktree. Para continuar, de outro aparelho, uma tarefa já em andamento, usar Remote Control (controla a sessão que já existe, com o mesmo estado) — nunca abrir uma sessão nova apontando para este projeto, porque ela não vai saber o que a sessão anterior já decidiu ou estava fazendo, e, se cair numa worktree, nem vai ver o banco ou o PLAN reais.
+
+## 13. Quem executa o brief (campo `Modelo`) e IA local na programação
+
+O campo `Modelo` do cabeçalho diz qual IA **executa o brief**. Não diz qual IA o software usa: isso é `config/llm_routing.yaml` e `ia_api` (§3). Origem: proposta da central "IA adequada para cada tipo de tarefa de programação", acolhida em parte por Sidarta em 2026-12-02 (`docs/coordenacao/resposta_proposta_ias_por_tarefa_agente_nw_2026-12-02.md`).
+
+| Valor | Quando | Exemplos |
+|---|---|---|
+| `fable` (reserva: `opus`) | problema difícil, sem caminho claro, com muitas partes ao mesmo tempo | arquitetura nova; erro que resistiu a duas tentativas; auditoria que cruza projetos; brief exploratório grande |
+| `opus` | código que exige entender o projeto e decidir | brief que mexe em vários módulos; escrever migração com regra de negócio; reanálise quando o brief não bate com o código |
+| `sonnet` | executar o que já está especificado | escopo, arquivos e aceite definidos; correção apontada pelo gate; ajuste com as decisões já tomadas |
+| `haiku` | ler, medir e relatar, sem decidir e sem alterar código de produção | rodar uma medição só de leitura numa cópia do banco e escrever o relatório |
+
+- Valor fora dessa lista, ou campo ausente, para a execução, no `/executar` e na série. Nunca há modelo padrão silencioso.
+- `fable` tem o `opus` de reserva: se o Fable não estiver disponível, o mesmo brief roda no Opus, e o relatório e o `STATUS.txt` da série dizem o modelo que **de fato** rodou.
+- `terminal` não é valor deste projeto: comando previsível que dá para automatizar é rodado pelo executor (§8), dentro do brief que precisa dele ou num brief `haiku`. Aplicar migração no banco real continua exigindo autorização de Sidarta (§6).
+- `local:<modelo>` só vale depois que a linha L2 abaixo for liberada; até lá, é valor fora da lista.
+
+### IA local na programação (não no produto)
+
+Uso de um modelo do Ollama para ajudar a programar este projeto. Nada aqui muda a IA do produto. Valem para todas as linhas:
+
+- só no MacBook Pro de 48 GB, nunca no MacBook Air;
+- as linhas que carregam modelo grande (L1, L2, L3) nunca rodam das 02:30 às 08:30, durante um lote de classificação de outro projeto, nem na semana de medição de uso deste projeto; quem pausa os projetos que usam o Ollama é Sidarta, e este projeto nunca para nem reinicia o Ollama (§3);
+- nenhuma linha está liberada ainda: cada uma passa a valer quando Sidarta registrar em "Decisões" do `docs/PLAN_agente_nw.md` o teste que a aprovou.
+
+| Linha | Uso | Modelo | Condições |
+|---|---|---|---|
+| L1. Investigar com dado real | conferir amostra no banco, ver por que uma classificação errou, sem mandar dado de contato para a nuvem | `qwen3-coder:30b` (instalado) | conexão só leitura; autorização de Sidarta a cada sessão, também para a cópia do `copiar-banco`, que tem contatos reais; Claude Code ligado ao Ollama com janela de 64k |
+| L2. Brief mecânico | 1 a 3 arquivos, teste de aceite já escrito, exemplo no projeto para copiar | `qwen3-coder:30b` | só depois do teste da central no `pandora_96` e de uma comparação aqui (um brief já entregue refeito a partir do commit anterior a ele); duas falhas no gate: o mesmo brief vai para o `sonnet` |
+| L3. Auditoria em massa | ler todos os arquivos com uma lista fixa de perguntas | `gemma3:27b` | script fora deste repositório; janela fixada em cada chamada; arquivo que não cabe inteiro é recusado em voz alta e cada arquivo que coube fica registrado (texto por inteiro, §4); antes de auditar, mede a concordância com a certificação já conferida do relatório 079; o resultado é triagem, confirmada pelo Claude |
+| L4. Segunda opinião | ler a mudança do brief e registrar só riscos graves | `gemma3:27b` | nunca bloqueia o commit; experimento de 10 briefs: se nenhum alerta for real, a linha sai |
+| L5. Resumo de log longo | resumir log extenso fora de uma sessão do Claude | `gemma4:12b-mlx`, raciocínio desligado | opcional; dentro da sessão, o Claude resume e escreve a mensagem do commit |
+| L6. Busca por semelhança nos documentos | achar em que projeto um problema já foi resolvido | `bge-m3` | índice único da central, fora deste repositório, só com documentos; trecho com dado de contato real (nome, conversa, fato) só entra anonimizado; todas as partes de cada documento indexadas |

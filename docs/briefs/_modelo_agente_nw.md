@@ -4,7 +4,7 @@
 **Conjunto:** nome do conjunto de briefs, ou "nenhum (brief isolado, direto na `main`)"
 **Arquivos-alvo:** lista de caminhos que o brief cria ou altera; nada fora dela
 **Seções a ler:** seções do PLANO e da ARQUITETURA, e números das armadilhas do PLAN da área tocada (as armadilhas não são leitura obrigatória; sem citação, o executor busca no PLAN o nome do módulo que vai editar)
-**Modelo:** Sonnet | Opus
+**Modelo:** fable | opus | sonnet | haiku — quem executa o brief, não a IA do software (AGENTS §13)
 **Esforço:** baixo | médio | alto
 **Teste de aceite:** arquivo ou comando que prova o critério; havendo teste, o executor o cria antes do código
 **Depende de:** brief, commit ou ação de Sidarta que precisa existir antes; o executor confere literalmente e, se faltar, para
